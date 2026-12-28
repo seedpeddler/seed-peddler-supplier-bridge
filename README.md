@@ -1,3 +1,7 @@
+# Supplier Bridge 0.3.0 — Retail Catalog Linking
+
+See [RETAIL-LINKING.md](RETAIL-LINKING.md) for the new optional module, staging setup, reconciliation, data migration and rollback. Existing catalog, inventory and fulfillment engines are unchanged from 0.2.0. All existing/new suppliers default to linking disabled. Retail Catalog Linking remains disabled until separately configured for an individual supplier.
+
 # Seed Peddler Supplier Bridge 0.2.0
 
 

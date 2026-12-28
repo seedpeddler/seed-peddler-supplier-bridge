@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Seed Peddler Supplier Bridge
  * Description: Paired supplier catalog, live inventory, stock holds, and fulfillment handoff. Disabled until configured.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Requires PHP: 8.2
  * Requires at least: 6.6
  * Requires Plugins: woocommerce
@@ -19,6 +19,8 @@ require_once __DIR__ . '/connection.php';
 require_once __DIR__ . '/multi.php';
 require_once __DIR__ . '/multi-admin.php';
 require_once __DIR__ . '/admin.php';
+require_once __DIR__ . '/retail-linking.php';
+require_once __DIR__ . '/retail-admin.php';
 
 add_action( 'before_woocommerce_init', function () {
 	if ( class_exists( '\Automattic\WooCommerce\Utilities\FeaturesUtil' ) ) {
@@ -33,6 +35,7 @@ add_action( 'plugins_loaded', function () {
 	Admin::boot();
 	MultiAdmin::boot();
 	CatalogDates::boot();
+	RetailLinking::boot();
 	add_action('spcb_connection_job',array(Multi::class,'job'),10,3);
 	add_action('spcb_migration_batch',array(Multi::class,'migration_batch'));
 	if(Multi::enabled()&&!get_option('spcb_migration_complete',false)){ Bridge::queue('spcb_migration_batch'); }
@@ -43,6 +46,7 @@ add_action( 'plugins_loaded', function () {
 	});
 } );
 register_deactivation_hook( __FILE__, function () {
+	RetailLinking::stop();
 	wp_clear_scheduled_hook( 'spcb_tick' );
 	foreach ( array( 'spcb_sync_page', 'spcb_push', 'spcb_forward', 'spcb_prepare_manual', 'spcb_prepare_reviewed', 'spcb_expire', 'spcb_image', 'spcb_connection_job', 'spcb_migration_batch' ) as $hook ) { wp_unschedule_hook( $hook ); }
 	if ( function_exists( 'as_unschedule_all_actions' ) ) {

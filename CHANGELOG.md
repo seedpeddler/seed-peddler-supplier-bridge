@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+- Add disabled-by-default, supplier-specific Retail Catalog Linking sidecar and configuration section.
+- Add read-only catalog reconciliation, persistent ID-based approved associations, manual/bulk review, CSV reports and previewed imports.
+- Synchronize approved metadata through the independent Modax companion endpoint with bounded retries and idempotent revisions.
+- Refresh approved permalinks on product saves and revoke links on local unpublication/deletion.
+- Preserve the existing catalog/inventory/reservation/order/status engines and existing supplier schedules/settings unchanged.
+
 ## 0.2.0
 - Add native WordPress update notifications and details from official GitHub stable releases; existing settings retained.
 - Record refresh requests during active synchronization and queue a follow-up pass.
