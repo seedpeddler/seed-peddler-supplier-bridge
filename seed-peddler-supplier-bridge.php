@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Seed Peddler Supplier Bridge
  * Description: Paired supplier catalog, live inventory, stock holds, and fulfillment handoff. Disabled until configured.
- * Version: 0.3.0
+ * Version: 0.4.0
  * Requires PHP: 8.2
  * Requires at least: 6.6
  * Requires Plugins: woocommerce
@@ -17,6 +17,8 @@ require_once __DIR__ . '/protocol.php';
 require_once __DIR__ . '/bridge.php';
 require_once __DIR__ . '/connection.php';
 require_once __DIR__ . '/multi.php';
+require_once __DIR__ . '/shared-inventory.php';
+require_once __DIR__ . '/shipment-tracking.php';
 require_once __DIR__ . '/multi-admin.php';
 require_once __DIR__ . '/admin.php';
 require_once __DIR__ . '/retail-linking.php';
@@ -32,6 +34,8 @@ add_action( 'plugins_loaded', function () {
 	try { Multi::migrate(); }
 	catch ( \Throwable $e ) { update_option('spcb_migration_error','Migration could not be verified. Legacy connection remains active.',false); }
 	Bridge::boot();
+	SharedInventory::boot();
+	ShipmentTracking::boot();
 	Admin::boot();
 	MultiAdmin::boot();
 	CatalogDates::boot();
@@ -48,8 +52,8 @@ add_action( 'plugins_loaded', function () {
 register_deactivation_hook( __FILE__, function () {
 	RetailLinking::stop();
 	wp_clear_scheduled_hook( 'spcb_tick' );
-	foreach ( array( 'spcb_sync_page', 'spcb_push', 'spcb_forward', 'spcb_prepare_manual', 'spcb_prepare_reviewed', 'spcb_expire', 'spcb_image', 'spcb_connection_job', 'spcb_migration_batch' ) as $hook ) { wp_unschedule_hook( $hook ); }
+	foreach ( array( 'spcb_shared_sale', 'spcb_sync_page', 'spcb_push', 'spcb_forward', 'spcb_prepare_manual', 'spcb_prepare_reviewed', 'spcb_expire', 'spcb_image', 'spcb_connection_job', 'spcb_migration_batch' ) as $hook ) { wp_unschedule_hook( $hook ); }
 	if ( function_exists( 'as_unschedule_all_actions' ) ) {
-		foreach ( array( 'spcb_tick', 'spcb_sync_page', 'spcb_push', 'spcb_forward', 'spcb_prepare_manual', 'spcb_prepare_reviewed', 'spcb_expire', 'spcb_image', 'spcb_connection_job', 'spcb_migration_batch' ) as $hook ) { as_unschedule_all_actions( $hook, null, 'spcb' ); }
+		foreach ( array( 'spcb_tick', 'spcb_shared_sale', 'spcb_sync_page', 'spcb_push', 'spcb_forward', 'spcb_prepare_manual', 'spcb_prepare_reviewed', 'spcb_expire', 'spcb_image', 'spcb_connection_job', 'spcb_migration_batch' ) as $hook ) { as_unschedule_all_actions( $hook, null, 'spcb' ); }
 	}
 } );

@@ -71,7 +71,8 @@ final class Connection {
 	}
 	private function request_locked( string $op, array $payload = array() ): array {
 		$s = $this->settings();
-		if ( ! in_array( $op, array( 'ping', 'catalog', 'changed' ), true ) && 'full' !== $s['mode'] ) { throw new \RuntimeException( 'Catalog Only connections cannot receive customer orders.' ); }
+		if ( ! in_array( $op, array( 'ping', 'catalog', 'changed', 'stock_sale' ), true ) && 'full' !== $s['mode'] ) { throw new \RuntimeException( 'Catalog Only connections cannot receive customer orders.' ); }
+		if ($op === 'stock_sale' && !SharedInventory::eligible($this)) throw new \RuntimeException('Inventory-only sales are disabled.');
 		$url = rtrim( $s['peer'], '/' );
 		if ( ! str_starts_with( $url, 'https://' ) || strlen( $this->secret() ) < 32 ) { throw new \RuntimeException( 'Bridge connection is not configured.' ); }
 		$body = wp_json_encode( array( 'op' => $op, 'payload' => $payload ) );
@@ -375,12 +376,13 @@ final class Connection {
 			$this->locked( 'forward-' . $id, function () use ( $id ) {
 				$order = $this->load_order( $id ); if ( ! $order ) { return; }
 				if ( $this->duplicate_review( $order ) || ! $this->payment_confirmed( $order ) || ! $order->is_paid() || ! $order->get_meta( '_spcb_key' ) ) { return; }
-				$state = $order->get_meta( '_spcb_state' ); if ( in_array( $state, array( 'attention', 'fulfilled' ), true ) ) { return; }
-				if ( 'committed' === $state ) {
+				$state = $order->get_meta( '_spcb_state' ); if ( $state === 'attention' ) { return; }
+				if ( in_array($state, array('committed','fulfilled'), true) ) {
 					$r = $this->request( 'status', array( 'key' => $order->get_meta( '_spcb_key' ) ) );
 					$order->update_meta_data('_spcb_remote_status',sanitize_key($r['status']??''));$order->update_meta_data('_spcb_last_contact',time());
-					if ( $this->settings()['tracking_sync'] && ! empty( $r['tracking'] ) ) { $order->update_meta_data( '_spcb_tracking', sanitize_text_field( $r['tracking'] ) ); }
-					if ( 'completed' === $r['status'] ) { $order->update_meta_data( '_spcb_state', 'fulfilled' ); $order->add_order_note( '[' . $this->id . '] ' . 'Supplier marked its shipment complete. Review mixed-cart items before completing this order.' ); }
+					if (($r['status']??'') === 'completed' && !$order->get_meta('_spcb_fulfilled_at')) $order->update_meta_data('_spcb_fulfilled_at',time());
+					if ($this->settings()['tracking_sync']) ShipmentTracking::receive($order,$r);
+					if ( 'completed' === $r['status'] && $state !== 'fulfilled' ) { $order->update_meta_data('_spcb_fulfilled_at',time()); $order->update_meta_data( '_spcb_state', 'fulfilled' ); $order->add_order_note( '[' . $this->id . '] ' . 'Supplier marked its shipment complete. Review mixed-cart items before completing this order.' ); }
 					elseif ( in_array( $r['status'], array( 'cancelled', 'failed', 'refunded' ), true ) ) { $order->update_meta_data( '_spcb_state', 'attention' ); $order->add_order_note( '[' . $this->id . '] ' . 'Supplier shipment requires attention: ' . sanitize_key( $r['status'] ) . '. Customer refunds are not automatic.' ); }
 					$order->save(); return;
 				}
@@ -401,7 +403,7 @@ final class Connection {
 			} );
 		} catch ( \Throwable $e ) {
 			$order = $this->load_order( $id );
-			if ( $order && 'committed' !== $order->get_meta( '_spcb_state' ) ) { $order->update_meta_data( '_spcb_state', $attempt >= 5 ? 'attention' : 'retry' );$order->update_meta_data('_spcb_retry_attempt',$attempt);$order->update_meta_data('_spcb_error','Supplier handoff/status failed; review connection, reservation and order.'); $order->save(); }
+			if ( $order && !in_array($order->get_meta('_spcb_state'),array('committed','fulfilled'),true) ) { $order->update_meta_data( '_spcb_state', $attempt >= 5 ? 'attention' : 'retry' );$order->update_meta_data('_spcb_retry_attempt',$attempt);$order->update_meta_data('_spcb_error','Supplier handoff/status failed; review connection, reservation and order.'); $order->save(); }
 			$this->log( 'Order ' . $id . ': supplier handoff/status failed. Review order and scheduled actions.' );
 			if ( $attempt < 5 ) { $this->queue( 'spcb_forward', array( $id, $attempt + 1 ), min( 240, 15 * 2 ** $attempt ) ); }
 		}

@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
 final class Bridge {
 	const GROUP = 'spcb';
 	public static function settings(): array {
-		$s = wp_parse_args( get_option( 'spcb_settings', array() ), array( 'role' => 'disabled', 'peer' => '', 'secret' => '', 'category' => 0, 'categories' => null, 'retailer_categories' => null, 'category_map' => array(), 'interval' => 60, 'stale' => 180, 'buffer' => 2, 'sales' => false ) );
+		$s = wp_parse_args( get_option( 'spcb_settings', array() ), array( 'role' => 'disabled', 'peer' => '', 'secret' => '', 'category' => 0, 'categories' => null, 'retailer_categories' => null, 'category_map' => array(), 'interval' => 60, 'stale' => 180, 'buffer' => 2, 'sales' => false, 'shared_inventory' => false ) );
 		$s['duplicate_hours'] = max( 1, min( 24, (int) ( $s['duplicate_hours'] ?? 24 ) ) );
 		$s['categories'] = self::category_ids( null === $s['categories'] ? array( $s['category'] ) : $s['categories'] );
 		return $s;
@@ -130,7 +130,7 @@ final class Bridge {
 			$op = $data['op'] ?? ''; $p = $data['payload'] ?? array();
 			if ( ! is_array( $p ) ) { throw new \InvalidArgumentException( 'Invalid payload.' ); }
 			$role = self::settings()['role'];
-			if ( 'ping' === $op ) { return array( 'ok' => true, 'role' => $role, 'currency' => get_woocommerce_currency(), 'version' => '0.2.0', 'reservations' => 'supplier' === $role ); }
+			if ( 'ping' === $op ) { return array( 'ok' => true, 'role' => $role, 'currency' => get_woocommerce_currency(), 'version' => '0.4.0', 'shared_inventory' => !empty(self::settings()['shared_inventory']), 'reservations' => 'supplier' === $role ); }
 			if ( 'retailer' === $role && 'changed' === $op ) {
 				// Ignore pushed stock values: re-read authoritative state, so delayed events cannot roll stock back.
 			self::queue( 'spcb_sync_page', array( 1, '' ) );
@@ -138,6 +138,7 @@ final class Bridge {
 			}
 			if ( 'supplier' !== $role ) { return new \WP_Error( 'spcb_role', 'Operation unavailable.', array( 'status' => 403 ) ); }
 			if ( 'catalog' === $op ) { return self::catalog( max( 1, min( 10000, (int) ( $p['page'] ?? 1 ) ) ) ); }
+			if ( 'stock_sale' === $op ) { return SharedInventory::supplier($p); }
 			if ( ! self::settings()['sales'] ) { throw new \RuntimeException( 'Supplier order handoff is disabled.' ); }
 			if ( ! in_array( $op, array( 'reserve', 'commit', 'cancel', 'status' ), true ) ) { throw new \InvalidArgumentException( 'Unknown operation.' ); }
 			$key = (string) ( $p['key'] ?? '' );
@@ -483,7 +484,7 @@ final class Bridge {
 			} );
 		}
 		if ( ! $order ) { throw new \RuntimeException( 'Reservation not found.' ); }
-		if ( 'status' === $op ) { return array( 'ok' => true, 'id' => $order->get_id(), 'status' => $order->get_status(), 'committed' => (bool) $order->get_meta( '_spcb_committed' ), 'tracking' => sanitize_text_field( $order->get_meta( '_spcb_tracking' ) ) ); }
+		if ( 'status' === $op ) { return array( 'ok' => true, 'id' => $order->get_id(), 'status' => $order->get_status(), 'committed' => (bool) $order->get_meta( '_spcb_committed' ), 'tracking' => sanitize_text_field( $order->get_meta( '_spcb_tracking' ) ), 'shipments' => ShipmentTracking::supplier($order) ); }
 		if ( 'cancel' === $op ) {
 			if ( $order->get_meta( '_spcb_committed' ) || $order->get_meta( '_spcb_commit_started' ) ) { throw new \RuntimeException( 'Committed or interrupted orders require manual supplier cancellation.' ); }
 			if ( $order->has_status( 'pending' ) ) { wc_release_stock_for_order( $order ); $order->update_status( 'cancelled', 'Retailer released reservation.' ); self::changed( 0 ); }

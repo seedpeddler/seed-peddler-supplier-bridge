@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+- Add separately enabled Catalog Only inventory deductions for new verified paid sales. No supplier order or customer information is sent.
+- Add an InnoDB receipt journal so retries and lost responses cannot debit the same sale twice. Respect stock owners, native holds, backorders and export scope; reject products without numeric inventory.
+- Preserve Full Integration's existing native stock deduction and fulfillment workflow.
+- Return structured shipment tracking from WooCommerce Shipment Tracking / AST and the existing supplier tracking field.
+- Notify customers with WooCommerce HTML email after supplier completion; retry failed mail acceptance and deduplicate shipments per supplier/order.
+- Continue polling completed supplier shipments for 30 days to discover late tracking. Add tracking to customer order details and delivery errors to admin order details.
+- Do not backfill old inventory sales or automatically email historical shipment snapshots. Refunds/restocking remain subject to manager reconciliation.
+
+
 ## 0.3.0
 - Add disabled-by-default, supplier-specific Retail Catalog Linking sidecar and configuration section.
 - Add read-only catalog reconciliation, persistent ID-based approved associations, manual/bulk review, CSV reports and previewed imports.

@@ -18,10 +18,10 @@ final class Multi {
 	public static function records(): array { return (array)get_option('spcb_suppliers',array()); }
 	public static function connection(string $id): Connection {
 		$r=self::records(); if(!isset($r[$id])) { throw new \RuntimeException('Unknown supplier connection.'); }
-		return new Connection($id,$r[$id]);
+		return new Connection($id,array_merge(self::defaults(),$r[$id]));
 	}
 	public static function defaults(): array {
-		return array_merge(Bridge::settings(),array('role'=>'retailer','name'=>'','peer'=>'','secret'=>'','active'=>true,'mode'=>'full','legacy'=>false,'sales'=>false,'auto'=>true,'imports'=>true,'inventory'=>true,'auto_publish'=>true,'pricing'=>true,'backorders'=>true,'retailer_categories'=>array(),'category_map'=>array(),'interval'=>60,'stale'=>180,'duplicate_hours'=>24,'reservations'=>true,'forwarding'=>true,'status_sync'=>true,'tracking_sync'=>true));
+		return array_merge(Bridge::settings(),array('role'=>'retailer','name'=>'','peer'=>'','secret'=>'','active'=>true,'mode'=>'full','legacy'=>false,'sales'=>false,'auto'=>true,'imports'=>true,'inventory'=>true,'auto_publish'=>true,'pricing'=>true,'backorders'=>true,'retailer_categories'=>array(),'category_map'=>array(),'interval'=>60,'stale'=>180,'duplicate_hours'=>24,'reservations'=>true,'forwarding'=>true,'status_sync'=>true,'tracking_sync'=>true,'shared_inventory'=>false,'shared_inventory_since'=>0));
 	}
 	/** Stage record/state first, verify, then switch routing. Legacy source stays intact. */
 	public static function migrate(): void {
@@ -122,13 +122,14 @@ final class Multi {
 		$sid=self::$authenticated[$request]??'';
 		if(!$sid)return new \WP_Error('spcb_auth','Authenticated connection required.',array('status'=>401));
 		$data=$request->get_json_params();$op=$data['op']??'';
-		if($op==='ping')return array('ok'=>true,'role'=>'retailer','currency'=>get_woocommerce_currency(),'version'=>'0.2.0','reservations'=>false);
+		if($op==='ping')return array('ok'=>true,'role'=>'retailer','currency'=>get_woocommerce_currency(),'version'=>'0.4.0','reservations'=>false);
 		if($op==='changed'){if(self::connection($sid)->settings()['auto'])self::connection($sid)->request_sync();return array('ok'=>true,'queued'=>self::connection($sid)->settings()['auto']);}
 		return new \WP_Error('spcb_role','Operation unavailable.',array('status'=>403));
 	}
 	public static function outstanding(string $sid): bool {
 		$c=self::connection($sid);
 		$args=array('limit'=>1,'status'=>array_keys(wc_get_order_statuses()));
+		if($c->query_orders($args,'_spcb_shared_state',array('queued','retry','attention'),'IN'))return true;
 		if($c->query_orders($args,'_spcb_state',array('reserving','reserved','retry','committed','attention','duplicate_ready','duplicate_review'),'IN'))return true;
 		if($c->settings()['legacy']){
 			$page=1;do{$legacy=Bridge::query_orders(array_merge($args,array('limit'=>25,'page'=>$page,'paginate'=>true)),'_spcb_state',array('reserved','retry','committed','attention','duplicate_ready','duplicate_review'),'IN');foreach($legacy->orders as $o)if(!in_array($sid,(array)($o->get_meta('_spcb_groups')?:array()),true))return true;$page++;}while($page<=(int)$legacy->max_num_pages);
@@ -205,8 +206,8 @@ final class Multi {
 				if($s['active']&&$s['auto']&&time()-(int)get_option($c->option('spcb_last_complete'),0)>=$s['interval']*60)$c->request_sync();
 				if($s['mode']!=='full')continue;
 				$page=max(1,(int)get_option($c->option('spcb_poll_page'),1));
-				$orders=$c->query_orders(array('limit'=>25,'page'=>$page,'paginate'=>true,'status'=>array_keys(wc_get_order_statuses())),'_spcb_state',array('reserved','retry','committed','duplicate_ready'),'IN');
-				foreach($orders->orders as $o){$g=new GroupOrder($o,$c);if($g->get_meta('_spcb_state')==='duplicate_ready')self::enqueue($sid,'prepare_reviewed',array($o->get_id()));elseif($o->is_paid()&&$s['status_sync'])self::enqueue($sid,'forward',array($o->get_id(),0));}
+				$orders=$c->query_orders(array('limit'=>25,'page'=>$page,'paginate'=>true,'status'=>array_keys(wc_get_order_statuses())),'_spcb_state',array('reserved','retry','committed','fulfilled','duplicate_ready'),'IN');
+				foreach($orders->orders as $o){$g=new GroupOrder($o,$c);if($g->get_meta('_spcb_state')==='duplicate_ready')self::enqueue($sid,'prepare_reviewed',array($o->get_id()));elseif($o->is_paid()&&($s['status_sync']||$s['tracking_sync'])&&ShipmentTracking::should_poll($g))self::enqueue($sid,'forward',array($o->get_id(),0));}
 				update_option($c->option('spcb_poll_page'),$page<(int)$orders->max_num_pages?$page+1:1,false);
 			}catch(\Throwable $e){wc_get_logger()->error('['.$sid.'] Scheduled work needs review.',array('source'=>'sp-supplier-bridge'));}
 		}
