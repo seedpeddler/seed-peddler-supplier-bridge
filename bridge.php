@@ -130,7 +130,7 @@ final class Bridge {
 			$op = $data['op'] ?? ''; $p = $data['payload'] ?? array();
 			if ( ! is_array( $p ) ) { throw new \InvalidArgumentException( 'Invalid payload.' ); }
 			$role = self::settings()['role'];
-			if ( 'ping' === $op ) { return array( 'ok' => true, 'role' => $role, 'currency' => get_woocommerce_currency(), 'version' => '0.4.0', 'shared_inventory' => !empty(self::settings()['shared_inventory']), 'reservations' => 'supplier' === $role ); }
+			if ( 'ping' === $op ) { return array( 'ok' => true, 'role' => $role, 'currency' => get_woocommerce_currency(), 'version' => '0.4.1', 'shared_inventory' => !empty(self::settings()['shared_inventory']), 'reservations' => 'supplier' === $role ); }
 			if ( 'retailer' === $role && 'changed' === $op ) {
 				// Ignore pushed stock values: re-read authoritative state, so delayed events cannot roll stock back.
 			self::queue( 'spcb_sync_page', array( 1, '' ) );

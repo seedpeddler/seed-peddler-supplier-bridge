@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Seed Peddler Supplier Bridge
  * Description: Paired supplier catalog, live inventory, stock holds, and fulfillment handoff. Disabled until configured.
- * Version: 0.4.0
+ * Version: 0.4.1
  * Requires PHP: 8.2
  * Requires at least: 6.6
  * Requires Plugins: woocommerce

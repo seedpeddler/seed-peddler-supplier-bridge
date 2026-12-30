@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1
+- Correct UTF-8 punctuation in supplier administration labels. Inventory, fulfillment and tracking behavior is unchanged from 0.4.0.
+
 ## 0.4.0
 - Add separately enabled Catalog Only inventory deductions for new verified paid sales. No supplier order or customer information is sent.
 - Add an InnoDB receipt journal so retries and lost responses cannot debit the same sale twice. Respect stock owners, native holds, backorders and export scope; reject products without numeric inventory.

@@ -122,7 +122,7 @@ final class Multi {
 		$sid=self::$authenticated[$request]??'';
 		if(!$sid)return new \WP_Error('spcb_auth','Authenticated connection required.',array('status'=>401));
 		$data=$request->get_json_params();$op=$data['op']??'';
-		if($op==='ping')return array('ok'=>true,'role'=>'retailer','currency'=>get_woocommerce_currency(),'version'=>'0.4.0','reservations'=>false);
+		if($op==='ping')return array('ok'=>true,'role'=>'retailer','currency'=>get_woocommerce_currency(),'version'=>'0.4.1','reservations'=>false);
 		if($op==='changed'){if(self::connection($sid)->settings()['auto'])self::connection($sid)->request_sync();return array('ok'=>true,'queued'=>self::connection($sid)->settings()['auto']);}
 		return new \WP_Error('spcb_role','Operation unavailable.',array('status'=>403));
 	}
